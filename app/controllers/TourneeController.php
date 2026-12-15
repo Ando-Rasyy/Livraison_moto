@@ -2,15 +2,18 @@
 
 namespace app\controllers;
 
+use app\models\TourneeModel;
 use flight\Engine;
 
 class TourneeController
 {
     protected Engine $app;
+    protected TourneeModel $model;
 
     public function __construct(Engine $app)
     {
         $this->app = $app;
+        $this->model = new TourneeModel($app->db());
     }
 
     public function createForm(): void
@@ -42,47 +45,45 @@ class TourneeController
             return;
         }
 
-        $sql = 'SELECT moto_id FROM tournees
-                WHERE livreur_id = ?
-                AND debut < ?
-                AND fin > ?
-                LIMIT 1';
+        $debutMysql = str_replace('T', ' ', $debut) . ':00';
+        $finMysql = str_replace('T', ' ', $fin) . ':00';
 
-        $ancienneTournee = $this->app->db()->fetchRow($sql, [
-            $data['livreur_id'],
-            str_replace('T', ' ', $fin) . ':00',
-            str_replace('T', ' ', $debut) . ':00'
-        ]);
+        $ancienneTournee = $this->model->getTourneeEnChevauchement(
+            (int) $data['livreur_id'],
+            $debutMysql,
+            $finMysql
+        );
 
-        if (!empty($ancienneTournee) && $ancienneTournee['moto_id'] != $data['moto_id']) {
+        if ($ancienneTournee !== null && $ancienneTournee['moto_id'] != $data['moto_id']) {
             $this->afficherFormulaire('Ce livreur utilise déjà une autre moto à cette période.', $data);
             return;
         }
 
-        $sql = 'INSERT INTO tournees
-                (debut, fin, recette, carburant, moto_id, livreur_id, depot_id, zone_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
-
-        $this->app->db()->runQuery($sql, [
-            str_replace('T', ' ', $debut) . ':00',
-            str_replace('T', ' ', $fin) . ':00',
-            $recette,
-            $carburant,
-            $data['moto_id'],
-            $data['livreur_id'],
-            $data['depot_id'],
-            $data['zone_id']
+        $enregistre = $this->model->setTournee([
+            'debut' => $debutMysql,
+            'fin' => $finMysql,
+            'recette' => $recette,
+            'carburant' => $carburant,
+            'moto_id' => $data['moto_id'],
+            'livreur_id' => $data['livreur_id'],
+            'depot_id' => $data['depot_id'],
+            'zone_id' => $data['zone_id']
         ]);
+
+        if (!$enregistre) {
+            $this->afficherFormulaire('Impossible d’enregistrer la tournée.', $data);
+            return;
+        }
 
         $this->afficherFormulaire('Tournée enregistrée.', '');
     }
 
     private function afficherFormulaire(string $message, $ancienData): void
     {
-        $livreurs = $this->app->db()->fetchAll('SELECT livreur_id, prenom, nom FROM livreurs');
-        $motos = $this->app->db()->fetchAll('SELECT moto_id, immatriculation FROM motos');
-        $depots = $this->app->db()->fetchAll('SELECT depot_id, nom FROM depots');
-        $zones = $this->app->db()->fetchAll('SELECT zone_id, nom FROM zones');
+        $livreurs = $this->model->getLivreurs();
+        $motos = $this->model->getMotos();
+        $depots = $this->model->getDepots();
+        $zones = $this->model->getZones();
 
         $this->app->render('tournees/saisieTournee', [
             'livreurs' => $livreurs,

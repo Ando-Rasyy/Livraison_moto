@@ -5,6 +5,7 @@ use flight\database\PdoWrapper;
 use flight\debug\database\PdoQueryCapture;
 use flight\debug\tracy\TracyExtensionLoader;
 use Tracy\Debugger;
+use app\models\Database;
 
 /*********************************************
  *         FlightPHP Service Setup           *
@@ -89,20 +90,8 @@ if (Debugger::$showBar === true && php_sapi_name() !== 'cli') {
 // In development, use PdoQueryCapture to log queries; in production, use PdoWrapper for performance.
 // $pdoClass = Debugger::$showBar === true ? PdoQueryCapture::class : PdoWrapper::class;
 // $app->register('db', $pdoClass, [ $dsn, $config['database']['user'] ?? null, $config['database']['password'] ?? null ]);
-// Connexion MySQL pour l'application de livraison
-$dsn = 'mysql:host=' . $config['database']['host']
-    . ';dbname=' . $config['database']['dbname']
-    . ';charset=utf8mb4';
-
-$app->register('db', PdoWrapper::class, [
-    $dsn,
-    $config['database']['user'],
-    $config['database']['password'],
-    [
-        \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
-        \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
-    ],
-]);
+// Connexion MySQL par PDO
+$app->register('db', Database::class, [$config['database']]);
 
 /**********************************************
  *         Third-Party Integrations           *
